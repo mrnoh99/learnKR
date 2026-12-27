@@ -50,18 +50,18 @@ export function createTracer(canvas, strokes, { onStroke, onComplete }) {
     g.setTransform(canvas.width / 100, 0, 0, canvas.width / 100, 0, 0);
     g.clearRect(0, 0, 100, 100);
     g.lineCap = g.lineJoin = 'round';
-    paths.forEach((p) => line(p, '#e6e0f5', 11));
+    paths.forEach((p) => line(p, '#ebe8fa', 11));
     paths.forEach((p, i) => {
-      if (i < stroke) line(p, '#7c5cff', 11);
-      else if (i === stroke) line(p.slice(0, index), '#7c5cff', 11);
+      if (i < stroke) line(p, '#6a55f0', 11);
+      else if (i === stroke) line(p.slice(0, index), '#6a55f0', 11);
     });
     if (stroke < paths.length) {
       const p = paths[stroke];
       g.setLineDash([1, 4]);
-      line(p.slice(Math.max(0, index - 1)), '#9a8bd0', 1.2);
+      line(p.slice(Math.max(0, index - 1)), '#9c92d6', 1.2);
       g.setLineDash([]);
       const at = p[Math.min(index, p.length - 1)];
-      g.fillStyle = '#ff7a59';
+      g.fillStyle = '#ff6f61';
       g.beginPath();
       g.arc(at[0], at[1], 5, 0, Math.PI * 2);
       g.fill();

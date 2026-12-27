@@ -5,6 +5,7 @@ import { say, sfx, unlock, stopAll, playBlob, listen, micSupported } from './aud
 import { createTracer } from './trace.js';
 import { voiceFeature, judge } from './vowel.js';
 import { APP_TITLE, CREDIT } from './version.js';
+import { icon } from './icons.js';
 
 const root = document.getElementById('app');
 let cleanup = [];
@@ -40,11 +41,17 @@ function wait(ms) {
 
 // ───────── 시작과 지도 ─────────
 
+/** 앱 제목을 "누구를 위한" 줄과 큰 제목으로 나눠 보여 준다. */
+function title() {
+  const cut = APP_TITLE.indexOf(' 한글');
+  return h('h1', {}, h('span', { class: 'kicker' }, APP_TITLE.slice(0, cut)), ' ', h('span', {}, APP_TITLE.slice(cut + 1)));
+}
+
 function start() {
   screen(h('main', { class: 'start' },
     h('div', { class: 'logo' }, '노'),
-    h('h1', {}, APP_TITLE),
-    h('button', { class: 'big primary', onclick: () => { unlock(); sfx.good(); home(); say(GREETING); } }, '▶ 시작'),
+    title(),
+    h('button', { class: 'big primary', onclick: () => { unlock(); sfx.good(); home(); say(GREETING); } }, icon('play'), '시작'),
     h('p', { class: 'credit' }, CREDIT),
   ));
   showPhoto(root.querySelector('.logo'));
@@ -109,11 +116,13 @@ function photoSettings(has) {
 const unlocked = (i) => state.unlockAll || i === 0 || !!state.done[LESSONS[i - 1].id];
 
 function home() {
-  const gear = h('button', { class: 'gear', 'aria-label': '부모 설정', onclick: parentGate }, '⚙️');
+  const gear = h('button', { class: 'round gear', 'aria-label': '부모 설정', onclick: parentGate }, icon('settings'));
+  const stars = LESSONS.filter((l) => state.done[l.id]).length;
 
   const next = LESSONS.findIndex((l, i) => unlocked(i) && !state.done[l.id]);
   screen(h('main', { class: 'home' },
-    h('header', {}, h('h1', {}, APP_TITLE), gear),
+    h('header', {}, title(), h('div', { class: 'tools' },
+      h('p', { class: 'score', 'aria-label': `별 ${stars}개` }, icon('star'), `${stars}/${LESSONS.length}`), gear)),
     h('ol', { class: 'map' }, LESSONS.map((l, i) => {
       const open = unlocked(i);
       return h('li', {}, h('button', {
@@ -126,7 +135,8 @@ function home() {
         },
       },
       h('span', { class: 'glyph' }, l.title),
-      h('span', { class: 'badge' }, state.done[l.id] ? '⭐' : open ? '' : '🔒')));
+      h('span', { class: 'kind' }, l.id[0] === 'v' ? '모음' : '자음'),
+      state.done[l.id] ? h('span', { class: 'badge' }, icon('star')) : open ? null : h('span', { class: 'badge' }, icon('lock'))));
     })),
   ));
 }
@@ -140,7 +150,7 @@ function parentGate() {
     h('p', { class: 'hint' }, `${a} + ${b} = ?`),
     h('div', { class: 'row' }, answers.map((n) =>
       h('button', { class: 'big primary', onclick: () => (n === a + b ? parents() : home()) }, String(n)))),
-    h('button', { class: 'big', onclick: home }, '🏠 돌아가기'),
+    h('button', { class: 'big', onclick: home }, icon('home'), '돌아가기'),
   ));
 }
 
@@ -149,9 +159,9 @@ function parentGate() {
 function frame(lesson, index, body) {
   return h('main', { class: 'activity' },
     h('header', {},
-      h('button', { class: 'round', 'aria-label': '처음으로', onclick: home }, '🏠'),
+      h('button', { class: 'round', 'aria-label': '처음으로', onclick: home }, icon('home')),
       h('div', { class: 'dots' }, lesson.steps.map((_, i) => h('i', { class: i < index ? 'on' : i === index ? 'now' : '' }))),
-      h('button', { class: 'round skip', 'aria-label': '다음으로', onclick: () => play(lesson, index + 1) }, '⏭'),
+      h('button', { class: 'round skip', 'aria-label': '다음으로', onclick: () => play(lesson, index + 1) }, icon('next')),
     ),
     body);
 }
@@ -163,9 +173,19 @@ function play(lesson, index) {
   ACTIVITIES[step.type](step, (body) => screen(frame(lesson, index, body)), next);
 }
 
+/** 가운데에서 색종이가 터지는 축하 효과 */
+function confetti() {
+  const colors = ['#6a55f0', '#ff6f61', '#ffc531', '#19b88a', '#4db5ff'];
+  const pieces = Array.from({ length: 28 }, (_, i) => {
+    const angle = (i / 28) * Math.PI * 2, far = 24 + Math.random() * 26;
+    return h('i', { style: `--c:${colors[i % colors.length]};--x:${Math.cos(angle) * far}vmin;--y:${Math.sin(angle) * far}vmin;--r:${Math.random() * 720 - 360}deg` });
+  });
+  return h('div', { class: 'burst', 'aria-hidden': 'true' }, pieces, h('b', {}, '🎉'));
+}
+
 async function celebrate(alive, next, phrase = '잘했어!') {
   sfx.good();
-  const burst = h('div', { class: 'burst', 'aria-hidden': 'true' }, '🎉');
+  const burst = confetti();
   root.append(burst);
   await say(phrase);
   await wait(500);
@@ -173,8 +193,8 @@ async function celebrate(alive, next, phrase = '잘했어!') {
   if (alive()) next();
 }
 
-const speaker = (onclick) => h('button', { class: 'round sound', 'aria-label': '다시 듣기', onclick }, '🔊');
-const nextButton = (next) => h('button', { class: 'big primary', onclick: next }, '다음 ▶');
+const speaker = (onclick) => h('button', { class: 'round sound', 'aria-label': '다시 듣기', onclick }, icon('speaker'));
+const nextButton = (next) => h('button', { class: 'big primary', onclick: next }, '다음', icon('next'));
 
 const ACTIVITIES = {
   meet(step, show, next) {
@@ -214,7 +234,7 @@ const ACTIVITIES = {
       h('button', { class: 'card part c', onclick: () => say(CONS_SOUND[cons] || '이응') }, cons),
       h('button', { class: 'card part v', onclick: () => say(SOUND[vowel]) }, vowel),
     );
-    after.append(h('button', { class: 'big primary', onclick: merge }, '🤝 합치기'));
+    after.append(h('button', { class: 'big primary', onclick: merge }, icon('plus'), '합치기'));
     alive = show(h('section', {}, h('p', { class: 'hint' }, '두 글자가 만나면?'), stage, after));
     wait(300).then(() => { if (alive() && !merged) say(CONS_SOUND[cons], SOUND[vowel]); });
   },
@@ -241,9 +261,9 @@ const ACTIVITIES = {
         heard = await listen({ signal: abort.signal, onLevel: (v) => (meter.firstChild.style.width = `${v * 100}%`) });
       } catch {
         if (!alive()) return;
-        status.textContent = '마이크를 쓸 수 없어요. 따라 말한 뒤 ⭕를 눌러요';
+        status.textContent = '마이크를 쓸 수 없어요. 따라 말한 뒤 ✓를 눌러요';
         mic.remove();
-        actions.append(h('button', { class: 'big primary', onclick: praise }, '⭕ 말했어요'));
+        actions.append(h('button', { class: 'big primary', onclick: praise }, icon('check'), '말했어요'));
         return;
       }
       if (!alive()) return;
@@ -280,9 +300,9 @@ const ACTIVITIES = {
       busy = false;
     };
 
-    const mic = h('button', { class: 'mic', 'aria-label': '말하기', onclick: hear }, '🎤');
+    const mic = h('button', { class: 'mic', 'aria-label': '말하기', onclick: hear }, icon('mic'));
     if (useMic) actions.append(speaker(() => !busy && say(step.say)), mic);
-    else actions.append(speaker(() => say(step.say)), h('button', { class: 'big primary', onclick: praise }, '⭕ 말했어요'));
+    else actions.append(speaker(() => say(step.say)), h('button', { class: 'big primary', onclick: praise }, icon('check'), '말했어요'));
 
     alive = show(h('section', {},
       h('div', { class: 'card huge' }, step.glyph),
@@ -332,7 +352,7 @@ const ACTIVITIES = {
     const alive = show(h('section', {}, status, canvas,
       h('div', { class: 'row' },
         speaker(() => say(sound)),
-        h('button', { class: 'round', 'aria-label': '쓰는 법 보기', onclick: () => tracer.demo() }, '👀'))));
+        h('button', { class: 'round', 'aria-label': '쓰는 법 보기', onclick: () => tracer.demo() }, icon('eye')))));
     const tracer = createTracer(canvas, strokesFor(step.glyph), {
       onStroke: () => sfx.tap(),
       onComplete: async () => {
@@ -380,8 +400,8 @@ function reward(lesson) {
   const alive = screen(h('main', { class: 'reward' },
     h('div', { class: 'sticker pop' }, sticker),
     h('h2', {}, '참 잘했어요!'),
-    h('div', { class: 'stars' }, '⭐⭐⭐'),
-    h('button', { class: 'big primary', onclick: home }, '🏠 다른 놀이'),
+    h('div', { class: 'stars', 'aria-label': '별 세 개' }, icon('star'), icon('star'), icon('star')),
+    h('button', { class: 'big primary', onclick: home }, icon('home'), '다른 놀이'),
   ));
   sfx.party();
   wait(700).then(() => alive() && say('참 잘했어요! 오늘도 최고야.'));
@@ -459,7 +479,7 @@ async function parents() {
   const recorders = allSounds().map((text) => recorder(text));
 
   screen(h('main', { class: 'parents' },
-    h('header', {}, h('button', { class: 'round', 'aria-label': '처음으로', onclick: home }, '🏠'), h('h2', {}, '부모님 설정')),
+    h('header', {}, h('button', { class: 'round', 'aria-label': '처음으로', onclick: home }, icon('home')), h('h2', {}, '부모님 설정')),
     h('section', {},
       toggle('마이크로 따라 말하기', 'useMic'),
       toggle('모든 단계 열기', 'unlockAll'),
