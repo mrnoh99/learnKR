@@ -3,6 +3,33 @@ import { compose, VOWELS } from './hangul.js';
 
 export const GREETING = '해성아, 해준아, 안녕! 같이 놀자.';
 
+/** 안내와 칭찬에 쓰는 말. 모두 부모 목소리 녹음으로 바꿀 수 있다. */
+export const PHRASES = {
+  good: '잘했어!',
+  great: '와, 잘했어!',
+  tried: '열심히 말했어. 멋져!',
+  found: '찾았다!',
+  written: '예쁘게 썼어!',
+  finished: '참 잘했어요! 오늘도 최고야.',
+  repeat: '따라 해 봐.',
+  louder: '더 크게 말해 볼까?',
+  listenAgain: '한 번 더 잘 들어 봐.',
+  oneMore: '좋아, 한 번 더 해 볼까?',
+  thatIs: '그건',
+  where: '어디 있을까?',
+  write: '손가락으로 따라 써 봐.',
+  read: '글자를 눌러서 읽어 봐.',
+  locked: '앞의 놀이를 먼저 해 볼까?',
+};
+
+/** 효과음. key는 녹음 저장소의 이름이다. */
+export const EFFECTS = [
+  { name: 'good', key: '__sfx_good', label: '맞았을 때' },
+  { name: 'soft', key: '__sfx_soft', label: '다시 해 볼 때' },
+  { name: 'tap', key: '__sfx_tap', label: '누를 때' },
+  { name: 'party', key: '__sfx_party', label: '놀이를 끝냈을 때' },
+];
+
 export const SOUND = { 'ㅏ': '아', 'ㅣ': '이', 'ㅗ': '오', 'ㅜ': '우' };
 // 자음만 들려줄 때는 'ㅡ'를 붙인 소리로 말한다.
 export const CONS_SOUND = { 'ㅇ': '', 'ㅁ': '므', 'ㄴ': '느', 'ㄱ': '그', 'ㄷ': '드' };

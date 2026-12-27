@@ -1,6 +1,6 @@
 // 실행: deno test --allow-read tests/
 import { compose, decompose, strokesFor, VOWELS } from '../js/hangul.js';
-import { LESSONS, allSounds } from '../js/lessons.js';
+import { LESSONS, PHRASES, allSounds } from '../js/lessons.js';
 import { resample, advance } from '../js/trace.js';
 import { FORMANTS, synthVowel, voiceFeature, judge } from '../js/vowel.js';
 
@@ -85,4 +85,15 @@ Deno.test('서비스 워커 목록의 파일이 모두 있다', async () => {
   const sw = await Deno.readTextFile(new URL('../sw.js', import.meta.url));
   const list = sw.match(/const ASSETS = \[([\s\S]*?)\];/)[1].match(/'[^']+'/g).map((s) => s.slice(1, -1));
   for (const path of list.filter((p) => p !== './')) await Deno.stat(new URL(`../${path}`, import.meta.url));
+});
+
+Deno.test('화면에서 들려주는 말은 모두 녹음할 수 있다', async () => {
+  // 앱 코드에서 say()에 문장을 직접 쓰면 녹음 목록에서 빠지므로 PHRASES를 쓴다.
+  const app = await Deno.readTextFile(new URL('../js/app.js', import.meta.url));
+  const direct = [...app.matchAll(/\bsay\([^)\n]*?['`][^'`\n]*[가-힣][^'`\n]*['`]/g)].map((m) => m[0]);
+  eq(direct.filter((s) => !s.includes('아, 이, 오, 우') && !s.includes("'이응'")), []); // 말 빠르기 미리 듣기
+  assert(new Set(Object.values(PHRASES)).size === Object.keys(PHRASES).length);
+  const sounds = new Set(allSounds());
+  assert(sounds.has('이응'));
+  for (const l of LESSONS) for (const s of l.steps) if (s.type === 'word') assert([...s.word].every((c) => sounds.has(c)), s.word);
 });

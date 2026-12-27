@@ -1,7 +1,7 @@
 import { compose, strokesFor, VOWELS } from './hangul.js';
-import { LESSONS, SOUND, CONS_SOUND, GREETING, allSounds } from './lessons.js';
+import { LESSONS, SOUND, CONS_SOUND, GREETING, PHRASES, EFFECTS, allSounds } from './lessons.js';
 import { state, save, resetProgress, voices } from './store.js';
-import { say, sfx, unlock, stopAll, playBlob, listen, micSupported } from './audio.js';
+import { say, sfx, loadEffect, unlock, stopAll, playBlob, listen, micSupported } from './audio.js';
 import { createTracer } from './trace.js';
 import { voiceFeature, judge } from './vowel.js';
 import { APP_TITLE, CREDIT } from './version.js';
@@ -31,6 +31,11 @@ function screen(...nodes) {
   cleanup.forEach((f) => f());
   cleanup = [];
   root.replaceChildren(...nodes);
+  return current();
+}
+
+/** 지금 화면이 아직 보이는지 알려 주는 함수를 만든다. */
+function current() {
   const first = root.firstElementChild;
   return () => first?.isConnected === true;
 }
@@ -51,7 +56,13 @@ function start() {
   screen(h('main', { class: 'start' },
     h('div', { class: 'logo' }, '노'),
     title(),
-    h('button', { class: 'big primary', onclick: () => { unlock(); sfx.good(); home(); say(GREETING); } }, icon('play'), '시작'),
+    h('button', { class: 'big primary', onclick: async () => {
+      unlock();
+      home();
+      const alive = current();
+      await sfx.good();
+      if (alive()) say(GREETING);
+    } }, icon('play'), '시작'),
     h('p', { class: 'credit' }, CREDIT),
   ));
   showPhoto(root.querySelector('.logo'));
@@ -129,7 +140,7 @@ function home() {
         class: `node ${l.id[0] === 'v' ? 'vowel' : 'cons'}${i === next ? ' next' : ''}${open ? '' : ' locked'}`,
         'aria-label': `${i + 1}단계 ${l.title}${open ? '' : ' 잠김'}`,
         onclick: () => {
-          if (!open) { sfx.soft(); say('앞의 놀이를 먼저 해 볼까?'); return; }
+          if (!open) { const alive = current(); sfx.soft().then(() => alive() && say(PHRASES.locked)); return; }
           sfx.tap();
           play(l, 0);
         },
@@ -183,11 +194,12 @@ function confetti() {
   return h('div', { class: 'burst', 'aria-hidden': 'true' }, pieces, h('b', {}, '🎉'));
 }
 
-async function celebrate(alive, next, phrase = '잘했어!') {
-  sfx.good();
+async function celebrate(alive, next, phrase = PHRASES.good) {
+  const effect = sfx.good();
   const burst = confetti();
   root.append(burst);
-  await say(phrase);
+  await effect;
+  if (alive()) await say(phrase);
   await wait(500);
   burst.remove();
   if (alive()) next();
@@ -226,7 +238,8 @@ const ACTIVITIES = {
       await wait(450);
       if (!alive()) return;
       stage.replaceChildren(h('button', { class: 'card huge pop', onclick: () => say(syllable) }, syllable));
-      sfx.good();
+      await sfx.good();
+      if (!alive()) return;
       await say(syllable, syllable);
       if (alive()) after.replaceChildren(speaker(() => say(syllable)), nextButton(next));
     };
@@ -246,7 +259,7 @@ const ACTIVITIES = {
     const actions = h('div', { class: 'row' });
     let tries = 0, busy = false, alive;
 
-    const praise = () => celebrate(alive, next, '와, 잘했어!');
+    const praise = () => celebrate(alive, next, PHRASES.great);
 
     const hear = async () => {
       if (busy) return;
@@ -272,9 +285,10 @@ const ACTIVITIES = {
 
       const feature = heard.spoke && voiceFeature(heard.frames, heard.sampleRate, heard.threshold);
       if (!feature) {
-        sfx.soft();
         status.textContent = '소리가 작았어요. 다시 크게!';
-        await say('더 크게 말해 볼까?', step.say);
+        await sfx.soft();
+        if (!alive()) return;
+        await say(PHRASES.louder, step.say);
         busy = false;
         return;
       }
@@ -292,11 +306,12 @@ const ACTIVITIES = {
       }
       if (tries >= 2) {
         status.textContent = '열심히 말했어요! 👏';
-        return celebrate(alive, next, '열심히 말했어. 멋져!');
+        return celebrate(alive, next, PHRASES.tried);
       }
-      sfx.soft();
       status.textContent = `${HINTS[step.vowel]}. 한 번 더!`;
-      await say(verdict.result === 'other' ? '한 번 더 잘 들어 봐.' : '좋아, 한 번 더 해 볼까?', step.say);
+      await sfx.soft();
+      if (!alive()) return;
+      await say(verdict.result === 'other' ? PHRASES.listenAgain : PHRASES.oneMore, step.say);
       busy = false;
     };
 
@@ -307,7 +322,7 @@ const ACTIVITIES = {
     alive = show(h('section', {},
       h('div', { class: 'card huge' }, step.glyph),
       status, meter, actions));
-    wait(300).then(() => { if (alive() && !busy) say('따라 해 봐.', step.say); });
+    wait(300).then(() => { if (alive() && !busy) say(PHRASES.repeat, step.say); });
   },
 
   find(step, show, next) {
@@ -324,20 +339,21 @@ const ACTIVITIES = {
             solved = true;
             card.classList.add('right');
             await say(sound);
-            return celebrate(alive, next, '찾았다!');
+            return celebrate(alive, next, PHRASES.found);
           }
           misses++;
-          sfx.soft();
+          const effect = sfx.soft();
           card.classList.remove('wiggle');
           void card.offsetWidth;
           card.classList.add('wiggle');
           if (misses >= 2) cards[options.indexOf(step.target)].classList.add('glow');
-          await say(`그건 ${SOUND[glyph] || glyph}.`, `${sound}, 어디 있을까?`);
+          await effect;
+          if (alive() && !solved) await say(PHRASES.thatIs, SOUND[glyph] || glyph, sound, PHRASES.where);
         },
       }, glyph);
       return card;
     });
-    const ask = () => say(sound, '어디 있을까?');
+    const ask = () => say(sound, PHRASES.where);
     alive = show(h('section', {},
       h('p', { class: 'hint' }, '잘 듣고 골라요 👂'),
       h('div', { class: 'choices' }, cards),
@@ -358,11 +374,11 @@ const ACTIVITIES = {
       onComplete: async () => {
         status.textContent = '다 썼어요! ⭐';
         await say(sound);
-        if (alive()) celebrate(alive, next, '예쁘게 썼어!');
+        if (alive()) celebrate(alive, next, PHRASES.written);
       },
     });
     cleanup.push(tracer.destroy);
-    wait(300).then(() => alive() && say(sound, '손가락으로 따라 써 봐.'));
+    wait(300).then(() => alive() && say(sound, PHRASES.write));
   },
 
   word(step, show, next) {
@@ -381,7 +397,8 @@ const ACTIVITIES = {
         if (!alive() || finished || read.size < letters.length) return;
         finished = true;
         picture.classList.remove('hidden');
-        sfx.good();
+        await sfx.good();
+        if (!alive()) return;
         await say(step.word, step.word);
         if (alive()) after.replaceChildren(speaker(() => say(step.word)), nextButton(next));
       },
@@ -389,7 +406,7 @@ const ACTIVITIES = {
     alive = show(h('section', {},
       h('p', { class: 'hint' }, '글자를 차례로 눌러 읽어요'),
       picture, h('div', { class: 'choices' }, cards), after));
-    wait(300).then(() => alive() && say('글자를 눌러서 읽어 봐.'));
+    wait(300).then(() => alive() && say(PHRASES.read));
   },
 };
 
@@ -403,8 +420,7 @@ function reward(lesson) {
     h('div', { class: 'stars', 'aria-label': '별 세 개' }, icon('star'), icon('star'), icon('star')),
     h('button', { class: 'big primary', onclick: home }, icon('home'), '다른 놀이'),
   ));
-  sfx.party();
-  wait(700).then(() => alive() && say('참 잘했어요! 오늘도 최고야.'));
+  Promise.all([sfx.party(), wait(700)]).then(() => alive() && say(PHRASES.finished));
 }
 
 // ───────── 부모 화면 ─────────
@@ -452,7 +468,7 @@ async function parents() {
     return b;
   });
 
-  const recorder = (text, label = text, options) => {
+  const recorder = (text, label = text, options, { play = () => say(text), changed } = {}) => {
     const item = h('span', { class: 'rec' });
     const render = () => {
       const has = recorded.has(text);
@@ -461,13 +477,14 @@ async function parents() {
         if (!heard.blob) return alert('이 기기에서는 녹음할 수 없어요.');
         await voices.put(text, heard.blob);
         recorded.add(text);
+        await changed?.();
         render();
-        await playBlob(heard.blob);
+        await (changed ? play() : playBlob(heard.blob));
       }, options);
       item.replaceChildren(rec, ...(has ? [
-        h('button', { class: 'chip', 'aria-label': `${label} 듣기`, onclick: () => say(text) }, '▶'),
+        h('button', { class: 'chip', 'aria-label': `${label} 듣기`, onclick: () => { unlock(); play(); } }, '▶'),
         h('button', { class: 'chip', 'aria-label': `${label} 녹음 지우기`, onclick: async () => {
-          await voices.del(text); recorded.delete(text); render();
+          await voices.del(text); recorded.delete(text); await changed?.(); render();
         } }, '✕'),
       ] : []));
     };
@@ -475,8 +492,12 @@ async function parents() {
     return item;
   };
   // 인사말은 문장이라 중간에 쉬어도 끊기지 않게 더 오래 기다린다.
-  const greeting = recorder(GREETING, '첫 인사', { maxMs: 9000, silenceMs: 1800 });
+  const sentence = { maxMs: 9000, silenceMs: 1800 };
+  const greeting = recorder(GREETING, '첫 인사', sentence);
   const recorders = allSounds().map((text) => recorder(text));
+  const phrases = Object.values(PHRASES).map((text) => recorder(text, text, sentence));
+  const effects = EFFECTS.map(({ name, key, label }) =>
+    recorder(key, label, { maxMs: 3000, silenceMs: 600 }, { play: () => sfx[name](), changed: () => loadEffect(name) }));
 
   screen(h('main', { class: 'parents' },
     h('header', {}, h('button', { class: 'round', 'aria-label': '처음으로', onclick: home }, icon('home')), h('h2', {}, '부모님 설정')),
@@ -497,7 +518,11 @@ async function parents() {
       h('p', {}, `첫 인사: "${GREETING}"`),
       greeting,
       h('p', {}, '낱소리와 낱말'),
-      h('div', { class: 'chips' }, recorders)),
+      h('div', { class: 'chips' }, recorders),
+      h('p', {}, '안내와 칭찬하는 말'),
+      h('div', { class: 'chips' }, phrases),
+      h('p', {}, '효과음 ("딩동댕!"처럼 1~2초로 녹음해 주세요)'),
+      h('div', { class: 'chips' }, effects)),
     h('p', { class: 'credit' }, CREDIT),
   ));
 }

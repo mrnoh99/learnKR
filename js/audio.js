@@ -1,6 +1,7 @@
 // 소리 내기(부모 녹음 우선, 없으면 기기 한국어 음성), 효과음, 마이크 듣기.
 import { state, voices } from './store.js';
 import { FRAME, rms } from './vowel.js';
+import { EFFECTS } from './lessons.js';
 
 let ctx;
 const player = new Audio();
@@ -100,12 +101,49 @@ function tone(freq, start, length, gain = 0.15) {
   osc.stop(c.currentTime + start + length);
 }
 
-export const sfx = {
+const TONES = {
   good: () => [523, 659, 784].forEach((f, i) => tone(f, i * 0.09, 0.25)),
   tap: () => tone(440, 0, 0.08, 0.1),
   soft: () => tone(294, 0, 0.2, 0.08),
   party: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, i * 0.12, 0.3)),
 };
+
+const recorded = {}; // 효과음 이름 → 녹음한 소리
+
+/** 녹음한 효과음을 읽어 둔다. 녹음이 없거나 읽지 못하면 기본 효과음을 쓴다. */
+export async function loadEffect(name) {
+  delete recorded[name];
+  const blob = await voices.get(EFFECTS.find((e) => e.name === name).key);
+  if (!blob) return;
+  try {
+    const decoder = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100);
+    const buffer = await decoder.decodeAudioData(await blob.arrayBuffer());
+    // 말을 시작하기 전의 빈 부분은 건너뛴다.
+    const first = buffer.getChannelData(0).findIndex((v) => Math.abs(v) > 0.03);
+    recorded[name] = { buffer, offset: Math.max(0, first / buffer.sampleRate - 0.05) };
+  } catch { /* 기본 효과음 사용 */ }
+}
+
+/**
+ * 효과음은 말소리와 별도의 길로 재생해 서로 끊지 않는다.
+ * 녹음한 효과음이면 끝날 때 resolve되므로, 이어지는 말은 기다렸다가 한다.
+ */
+function effect(name) {
+  const mine = recorded[name];
+  if (!mine) { TONES[name](); return Promise.resolve(); }
+  const c = audioContext();
+  const source = c.createBufferSource();
+  source.buffer = mine.buffer;
+  source.connect(c.destination);
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, (mine.buffer.duration - mine.offset) * 1000 + 100);
+    source.onended = () => { clearTimeout(timer); resolve(); };
+    source.start(0, mine.offset);
+  });
+}
+
+export const sfx = Object.fromEntries(EFFECTS.map(({ name }) => [name, () => effect(name)]));
+EFFECTS.forEach(({ name }) => loadEffect(name));
 
 export const micSupported = () => !!navigator.mediaDevices?.getUserMedia;
 
