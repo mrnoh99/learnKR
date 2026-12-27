@@ -8,6 +8,7 @@ import { APP_TITLE, CREDIT } from './version.js';
 
 const root = document.getElementById('app');
 let cleanup = [];
+const PHOTO = '__photo'; // 녹음과 같은 저장소를 쓴다.
 const PICTURES = { 'ㅏ': '🦆', 'ㅣ': '🦷', 'ㅗ': '🖐️', 'ㅜ': '🥛' };
 const HINTS = { 'ㅏ': '입을 크게 벌려요', 'ㅣ': '입을 옆으로 길게', 'ㅗ': '입을 동그랗게', 'ㅜ': '입을 쭉 내밀어요' };
 
@@ -46,6 +47,55 @@ function start() {
     h('button', { class: 'big primary', onclick: () => { unlock(); sfx.good(); home(); say(GREETING); } }, '▶ 시작'),
     h('p', { class: 'credit' }, CREDIT),
   ));
+  showPhoto(root.querySelector('.logo'));
+}
+
+/** 이 기기에 저장한 사진이 있으면 시작 화면에 보여 준다. 사진은 밖으로 보내지 않는다. */
+async function showPhoto(logo) {
+  const blob = await voices.get(PHOTO);
+  if (!blob || !logo.isConnected) return;
+  const hero = h('div', { class: 'hero' }, h('img', { src: URL.createObjectURL(blob), alt: '' }));
+  logo.replaceWith(hero);
+  hero.append(logo);
+}
+
+/** 저장 공간을 아끼려고 긴 변 1000px 이하의 JPEG로 줄인다. */
+async function shrink(file) {
+  const img = new Image();
+  img.src = URL.createObjectURL(file);
+  try {
+    await img.decode();
+    const k = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = h('canvas');
+    canvas.width = Math.round(img.naturalWidth * k);
+    canvas.height = Math.round(img.naturalHeight * k);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    return await new Promise((resolve, reject) =>
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('변환 실패'))), 'image/jpeg', 0.85));
+  } finally {
+    URL.revokeObjectURL(img.src);
+  }
+}
+
+function photoSettings(has) {
+  const input = h('input', { type: 'file', accept: 'image/*', hidden: '' });
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    try {
+      await voices.put(PHOTO, await shrink(file));
+      start();
+    } catch {
+      alert('사진을 저장하지 못했어요. 다른 사진으로 해 주세요.');
+    }
+  };
+  return h('section', {},
+    h('h3', {}, '첫 화면 사진 (선택)'),
+    h('p', {}, '고른 사진은 이 기기에만 저장되고 어디로도 보내지 않습니다.'),
+    h('div', { class: 'chips' },
+      h('button', { class: `chip${has ? ' set' : ''}`, onclick: () => input.click() }, '🖼️ 사진 고르기'),
+      has ? h('button', { class: 'chip', onclick: async () => { await voices.del(PHOTO); start(); } }, '사진 지우기') : null),
+    input);
 }
 
 const unlocked = (i) => state.unlockAll || i === 0 || !!state.done[LESSONS[i - 1].id];
@@ -405,6 +455,7 @@ async function parents() {
       toggle('모든 단계 열기', 'unlockAll'),
       h('label', { class: 'setting' }, '말 빠르기', rate),
       h('button', { class: 'chip', onclick: () => { if (confirm('별(진도)을 모두 지울까요?')) { resetProgress(); home(); } } }, '진도 초기화')),
+    photoSettings(recorded.has(PHOTO)),
     h('section', {},
       h('h3', {}, '아이 목소리 등록 (선택)'),
       h('p', {}, '아이가 네 모음을 하나씩 말하게 해 주세요. 네 개를 모두 등록하면 그 목소리를 기준으로 비교합니다. 모음 판별은 대략적인 도움말이며 정확한 발음 평가가 아닙니다.'),
