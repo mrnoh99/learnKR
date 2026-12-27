@@ -431,21 +431,70 @@ function toggle(label, key) {
   return h('label', { class: 'setting' }, box, label);
 }
 
-/** 부모 화면의 녹음 버튼: 한 번 누르면 듣기 시작, 말이 끝나면 자동 종료. */
-async function capture(button, onResult, options) {
+let holding = false; // 한 번에 하나만 녹음한다.
+
+/** 보호자 녹음 버튼: 누르고 있는 동안 녹음하고, 손을 떼면 끝난다. */
+function holdToRecord(button, onResult) {
+  button.classList.add('hold');
+  button.onpointerdown = async (e) => {
+    if (holding || e.button > 0) return;
+    holding = true;
+    stopAll();
+    try { button.setPointerCapture(e.pointerId); } catch { /* 이미 끝난 터치 */ }
+    button.classList.add('recording');
+    const toast = h('p', { class: 'toast', role: 'status' }, '마이크 준비 중…');
+    root.append(toast);
+    const abort = new AbortController();
+    let cancelled = false, started = false, tail;
+    const cancel = () => { cancelled = true; abort.abort(); };
+    // 말끝이 잘리지 않게 손을 뗀 뒤 조금 더 녹음한다.
+    button.onpointerup = () => { tail = setTimeout(() => abort.abort(), started ? 250 : 0); };
+    button.onpointercancel = cancel; // 화면을 밀어 올리면 녹음을 버린다.
+    cleanup.push(cancel);
+    // 녹음이 끝나면 되들려주는 동안에도 다른 버튼을 누를 수 있게 바로 정리한다.
+    const finish = () => {
+      holding = false;
+      button.classList.remove('recording');
+      toast.remove();
+    };
+    try {
+      unlock();
+      const heard = await listen({
+        hold: true, maxMs: 15000, signal: abort.signal,
+        onStart: () => { started = true; toast.textContent = '🔴 녹음 중 · 손을 떼면 끝나요'; },
+      });
+      clearTimeout(tail);
+      finish();
+      if (cancelled) return;
+      if (!started) alert('버튼을 누른 채 "녹음 중"이 보이면 말하고 손을 떼세요.');
+      else if (!heard.spoke) alert('소리가 들리지 않았어요. 버튼을 누른 채 말해 주세요.');
+      else await onResult(heard);
+    } catch (err) {
+      finish();
+      micAlert(err);
+    }
+  };
+}
+
+function micAlert(e) {
+  alert(e?.name === 'NotAllowedError'
+    ? '마이크를 사용할 수 없어요. 설정에서 마이크를 허용해 주세요.'
+    : `녹음하지 못했어요. (${e?.name}: ${e?.message})`);
+}
+
+/** 아이 목소리 등록 버튼: 한 번 누르면 듣기 시작, 말이 끝나면 자동 종료. */
+async function capture(button, onResult) {
   if (button.disabled) return;
   button.disabled = true;
   const label = button.textContent;
   button.textContent = '🔴 말하세요';
   try {
     unlock();
-    const heard = await listen(options);
+    const heard = await listen();
     if (!heard.spoke) alert('소리가 들리지 않았어요. 다시 해 주세요.');
     else await onResult(heard);
   } catch (e) {
-    alert(e?.name === 'NotAllowedError'
-      ? '마이크를 사용할 수 없어요. 설정에서 마이크를 허용해 주세요.'
-      : `녹음하지 못했어요. (${e?.name}: ${e?.message})`);
+    micAlert(e);
   }
   button.textContent = label;
   button.disabled = false;
@@ -468,19 +517,19 @@ async function parents() {
     return b;
   });
 
-  const recorder = (text, label = text, options, { play = () => say(text), changed } = {}) => {
+  const recorder = (text, label = text, { play = () => say(text), changed } = {}) => {
     const item = h('span', { class: 'rec' });
     const render = () => {
       const has = recorded.has(text);
       const rec = h('button', { class: `chip${has ? ' set' : ''}` }, `${label} 🎤`);
-      rec.onclick = () => capture(rec, async (heard) => {
+      holdToRecord(rec, async (heard) => {
         if (!heard.blob) return alert('이 기기에서는 녹음할 수 없어요.');
         await voices.put(text, heard.blob);
         recorded.add(text);
         await changed?.();
         render();
         await (changed ? play() : playBlob(heard.blob));
-      }, options);
+      });
       item.replaceChildren(rec, ...(has ? [
         h('button', { class: 'chip', 'aria-label': `${label} 듣기`, onclick: () => { unlock(); play(); } }, '▶'),
         h('button', { class: 'chip', 'aria-label': `${label} 녹음 지우기`, onclick: async () => {
@@ -491,13 +540,11 @@ async function parents() {
     render();
     return item;
   };
-  // 인사말은 문장이라 중간에 쉬어도 끊기지 않게 더 오래 기다린다.
-  const sentence = { maxMs: 9000, silenceMs: 1800 };
-  const greeting = recorder(GREETING, '첫 인사', sentence);
+  const greeting = recorder(GREETING, '첫 인사');
   const recorders = allSounds().map((text) => recorder(text));
-  const phrases = Object.values(PHRASES).map((text) => recorder(text, text, sentence));
+  const phrases = Object.values(PHRASES).map((text) => recorder(text));
   const effects = EFFECTS.map(({ name, key, label }) =>
-    recorder(key, label, { maxMs: 3000, silenceMs: 600 }, { play: () => sfx[name](), changed: () => loadEffect(name) }));
+    recorder(key, label, { play: () => sfx[name](), changed: () => loadEffect(name) }));
 
   screen(h('main', { class: 'parents' },
     h('header', {}, h('button', { class: 'round', 'aria-label': '처음으로', onclick: home }, icon('home')), h('h2', {}, '부모님 설정')),
@@ -514,7 +561,7 @@ async function parents() {
       h('button', { class: 'chip', onclick: () => { state.calibration = {}; save(); parents(); } }, '등록 지우기')),
     h('section', {},
       h('h3', {}, '엄마·아빠 목소리 녹음 (선택)'),
-      h('p', {}, '녹음하면 기계 음성 대신 들려줍니다. 녹음은 이 기기에만 저장됩니다.'),
+      h('p', {}, '🎤 버튼을 누르고 있는 동안 녹음하고, 손을 떼면 끝납니다. 녹음하면 기계 음성 대신 들려줍니다. 녹음은 이 기기에만 저장됩니다.'),
       h('p', {}, `첫 인사: "${GREETING}"`),
       greeting,
       h('p', {}, '낱소리와 낱말'),

@@ -149,15 +149,18 @@ export const micSupported = () => !!navigator.mediaDevices?.getUserMedia;
 
 /**
  * 마이크로 한 번 듣는다. 말이 끝나면(또는 maxMs) 종료한다.
+ * hold이면 조용해져도 끝내지 않고 signal(버튼에서 손을 뗌)이나 maxMs까지 녹음한다.
  * @returns { frames, sampleRate, threshold, blob, spoke }
  */
-export async function listen({ maxMs = 4000, silenceMs = 700, onLevel, signal } = {}) {
+export async function listen({ maxMs = 4000, silenceMs = 700, hold = false, onStart, onLevel, signal } = {}) {
   session('play-and-record');
   let stream, source, recorder;
   try {
     stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true },
     });
+    // 마이크가 준비되기 전에 손을 뗐으면 녹음하지 않는다.
+    if (signal?.aborted) return { frames: [], blob: null, spoke: false };
     const c = audioContext();
     source = c.createMediaStreamSource(stream);
     const analyser = c.createAnalyser();
@@ -170,9 +173,11 @@ export async function listen({ maxMs = 4000, silenceMs = 700, onLevel, signal } 
       recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
       recorder.start();
     }
+    onStart?.();
 
     const frames = [];
-    let noise = 0.005, threshold = 0.02, spokeAt = 0, lastVoice = 0, voicedCount = 0;
+    // 누르는 동안 녹음할 때는 바로 말을 시작하므로 주변 소음을 재지 않는다.
+    let noise = 0.005, threshold = hold ? 0.012 : 0.02, spokeAt = 0, lastVoice = 0, voicedCount = 0;
     const began = performance.now();
     await new Promise((resolve) => {
       const timer = setInterval(() => {
@@ -181,7 +186,7 @@ export async function listen({ maxMs = 4000, silenceMs = 700, onLevel, signal } 
         analyser.getFloatTimeDomainData(buf);
         const level = rms(buf);
         onLevel?.(Math.min(1, level * 8));
-        if (now < 250) {
+        if (!hold && now < 250) {
           noise = Math.max(noise, Math.min(level, 0.03));
           threshold = Math.max(0.015, noise * 2.5);
         }
@@ -191,7 +196,7 @@ export async function listen({ maxMs = 4000, silenceMs = 700, onLevel, signal } 
           spokeAt ||= now;
           lastVoice = now;
         }
-        const finished = spokeAt && voicedCount >= 4 && now - lastVoice > silenceMs;
+        const finished = !hold && spokeAt && voicedCount >= 4 && now - lastVoice > silenceMs;
         if (finished || now > maxMs || signal?.aborted) { clearInterval(timer); resolve(); }
       }, 40);
     });
