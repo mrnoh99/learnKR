@@ -62,9 +62,14 @@ async function showPhoto(logo) {
 /** 저장 공간을 아끼려고 긴 변 1000px 이하의 JPEG로 줄인다. */
 async function shrink(file) {
   const img = new Image();
-  img.src = URL.createObjectURL(file);
+  const url = URL.createObjectURL(file);
   try {
-    await img.decode();
+    // img.decode()는 iOS에서 큰 사진에 실패할 때가 있어 load 이벤트를 기다린다.
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = () => reject(new Error('사진 읽기 실패'));
+      img.src = url;
+    });
     const k = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight));
     const canvas = h('canvas');
     canvas.width = Math.round(img.naturalWidth * k);
@@ -73,7 +78,7 @@ async function shrink(file) {
     return await new Promise((resolve, reject) =>
       canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('변환 실패'))), 'image/jpeg', 0.85));
   } finally {
-    URL.revokeObjectURL(img.src);
+    URL.revokeObjectURL(url);
   }
 }
 
@@ -82,11 +87,14 @@ function photoSettings(has) {
   input.onchange = async () => {
     const file = input.files[0];
     if (!file) return;
+    let step = '읽지';
     try {
-      await voices.put(PHOTO, await shrink(file));
+      const small = await shrink(file);
+      step = '저장하지';
+      await voices.put(PHOTO, small);
       start();
-    } catch {
-      alert('사진을 저장하지 못했어요. 다른 사진으로 해 주세요.');
+    } catch (e) {
+      alert(`사진을 ${step} 못했어요. (${e?.name}: ${e?.message})`);
     }
   };
   return h('section', {},
@@ -398,8 +406,10 @@ async function capture(button, onResult, options) {
     const heard = await listen(options);
     if (!heard.spoke) alert('소리가 들리지 않았어요. 다시 해 주세요.');
     else await onResult(heard);
-  } catch {
-    alert('마이크를 사용할 수 없어요. 설정에서 마이크를 허용해 주세요.');
+  } catch (e) {
+    alert(e?.name === 'NotAllowedError'
+      ? '마이크를 사용할 수 없어요. 설정에서 마이크를 허용해 주세요.'
+      : `녹음하지 못했어요. (${e?.name}: ${e?.message})`);
   }
   button.textContent = label;
   button.disabled = false;

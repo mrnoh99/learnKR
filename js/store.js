@@ -21,24 +21,39 @@ function db() {
   dbPromise ??= new Promise((resolve, reject) => {
     const req = indexedDB.open('learnkr', 1);
     req.onupgradeneeded = () => req.result.createObjectStore('voice');
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      req.result.onclose = () => (dbPromise = undefined); // iOS가 연결을 끊으면 다시 연다.
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
   });
   return dbPromise;
 }
 
 async function run(mode, fn) {
-  const d = await db();
-  return new Promise((resolve, reject) => {
-    const req = fn(d.transaction('voice', mode).objectStore('voice'));
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
+  try {
+    const d = await db();
+    return await new Promise((resolve, reject) => {
+      const tx = d.transaction('voice', mode);
+      const req = fn(tx.objectStore('voice'));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onerror = tx.onabort = () => reject(tx.error || req.error);
+    });
+  } catch (e) {
+    dbPromise = undefined; // 다음 시도에서 새로 연결한다.
+    throw e;
+  }
 }
 
+// iOS Safari는 Blob을 그대로 저장하다 실패할 때가 있어 바이트와 형식으로 나눠 넣는다.
+const unpack = (v) => (v?.buffer ? new Blob([v.buffer], { type: v.type }) : v);
+
 export const voices = {
-  get: (k) => run('readonly', (s) => s.get(k)).catch(() => undefined),
-  put: (k, blob) => run('readwrite', (s) => s.put(blob, k)),
+  get: (k) => run('readonly', (s) => s.get(k)).then(unpack).catch(() => undefined),
+  put: async (k, blob) => {
+    const value = { type: blob.type, buffer: await blob.arrayBuffer() };
+    return run('readwrite', (s) => s.put(value, k));
+  },
   del: (k) => run('readwrite', (s) => s.delete(k)),
   keys: () => run('readonly', (s) => s.getAllKeys()).catch(() => []),
 };
