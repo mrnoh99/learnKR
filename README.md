@@ -2,7 +2,7 @@
 
 만 3세 아이를 위한 한글 읽기·쓰기 웹앱(PWA)입니다. 아이폰과 11인치 아이패드의 홈 화면에 설치해 씁니다.
 
-Developed by JaiSung NOH MD · 2026 Dec · Ver. 1.0 (Build 6)
+Developed by JaiSung NOH MD · 2026 Dec · Ver. 1.0 (Build 7)
 
 ## 설치 (아이폰·아이패드)
 
