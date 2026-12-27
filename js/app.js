@@ -1,5 +1,5 @@
 import { compose, strokesFor, VOWELS } from './hangul.js';
-import { LESSONS, SOUND, CONS_SOUND, allSounds } from './lessons.js';
+import { LESSONS, SOUND, CONS_SOUND, GREETING, allSounds } from './lessons.js';
 import { state, save, resetProgress, voices } from './store.js';
 import { say, sfx, unlock, stopAll, playBlob, listen, micSupported } from './audio.js';
 import { createTracer } from './trace.js';
@@ -43,7 +43,7 @@ function start() {
   screen(h('main', { class: 'start' },
     h('div', { class: 'logo' }, '노'),
     h('h1', {}, APP_TITLE),
-    h('button', { class: 'big primary', onclick: () => { unlock(); sfx.good(); home(); say('해성아, 해준아, 안녕! 같이 놀자.'); } }, '▶ 시작'),
+    h('button', { class: 'big primary', onclick: () => { unlock(); sfx.good(); home(); say(GREETING); } }, '▶ 시작'),
     h('p', { class: 'credit' }, CREDIT),
   ));
 }
@@ -338,14 +338,14 @@ function toggle(label, key) {
 }
 
 /** 부모 화면의 녹음 버튼: 한 번 누르면 듣기 시작, 말이 끝나면 자동 종료. */
-async function capture(button, onResult) {
+async function capture(button, onResult, options) {
   if (button.disabled) return;
   button.disabled = true;
   const label = button.textContent;
   button.textContent = '🔴 말하세요';
   try {
     unlock();
-    const heard = await listen();
+    const heard = await listen(options);
     if (!heard.spoke) alert('소리가 들리지 않았어요. 다시 해 주세요.');
     else await onResult(heard);
   } catch {
@@ -372,28 +372,31 @@ async function parents() {
     return b;
   });
 
-  const recorders = allSounds().map((text) => {
+  const recorder = (text, label = text, options) => {
     const item = h('span', { class: 'rec' });
     const render = () => {
       const has = recorded.has(text);
-      const rec = h('button', { class: `chip${has ? ' set' : ''}` }, `${text} 🎤`);
+      const rec = h('button', { class: `chip${has ? ' set' : ''}` }, `${label} 🎤`);
       rec.onclick = () => capture(rec, async (heard) => {
         if (!heard.blob) return alert('이 기기에서는 녹음할 수 없어요.');
         await voices.put(text, heard.blob);
         recorded.add(text);
         render();
         await playBlob(heard.blob);
-      });
+      }, options);
       item.replaceChildren(rec, ...(has ? [
-        h('button', { class: 'chip', 'aria-label': `${text} 듣기`, onclick: () => say(text) }, '▶'),
-        h('button', { class: 'chip', 'aria-label': `${text} 녹음 지우기`, onclick: async () => {
+        h('button', { class: 'chip', 'aria-label': `${label} 듣기`, onclick: () => say(text) }, '▶'),
+        h('button', { class: 'chip', 'aria-label': `${label} 녹음 지우기`, onclick: async () => {
           await voices.del(text); recorded.delete(text); render();
         } }, '✕'),
       ] : []));
     };
     render();
     return item;
-  });
+  };
+  // 인사말은 문장이라 중간에 쉬어도 끊기지 않게 더 오래 기다린다.
+  const greeting = recorder(GREETING, '첫 인사', { maxMs: 9000, silenceMs: 1800 });
+  const recorders = allSounds().map((text) => recorder(text));
 
   screen(h('main', { class: 'parents' },
     h('header', {}, h('button', { class: 'round', 'aria-label': '처음으로', onclick: home }, '🏠'), h('h2', {}, '부모님 설정')),
@@ -410,6 +413,9 @@ async function parents() {
     h('section', {},
       h('h3', {}, '엄마·아빠 목소리 녹음 (선택)'),
       h('p', {}, '녹음하면 기계 음성 대신 들려줍니다. 녹음은 이 기기에만 저장됩니다.'),
+      h('p', {}, `첫 인사: "${GREETING}"`),
+      greeting,
+      h('p', {}, '낱소리와 낱말'),
       h('div', { class: 'chips' }, recorders)),
     h('p', { class: 'credit' }, CREDIT),
   ));

@@ -1,6 +1,8 @@
 // 학습 단계. 한 단계는 3~5분 안에 끝나는 활동 묶음이다.
 import { compose, VOWELS } from './hangul.js';
 
+export const GREETING = '해성아, 해준아, 안녕! 같이 놀자.';
+
 export const SOUND = { 'ㅏ': '아', 'ㅣ': '이', 'ㅗ': '오', 'ㅜ': '우' };
 // 자음만 들려줄 때는 'ㅡ'를 붙인 소리로 말한다.
 export const CONS_SOUND = { 'ㅇ': '', 'ㅁ': '므', 'ㄴ': '느', 'ㄱ': '그', 'ㄷ': '드' };

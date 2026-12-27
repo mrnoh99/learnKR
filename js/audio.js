@@ -6,6 +6,8 @@ let ctx;
 const player = new Audio();
 let generation = 0; // 화면이 바뀌면 이전 음성 순서를 버린다.
 let finishPlayback = null;
+// 아주 짧은 무음 WAV
+const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';
 
 function audioContext() {
   ctx ??= new (window.AudioContext || window.webkitAudioContext)();
@@ -21,6 +23,9 @@ function session(type) {
 export function unlock() {
   session('playback');
   audioContext();
+  // iOS는 터치 안에서 한 번 재생한 audio 요소만 나중에 녹음을 틀 수 있다.
+  player.src = SILENCE;
+  player.play().catch(() => {});
   if ('speechSynthesis' in window) {
     speechSynthesis.getVoices();
     const u = new SpeechSynthesisUtterance(' ');
@@ -46,7 +51,7 @@ export function playBlob(blob) {
       URL.revokeObjectURL(url);
       resolve();
     };
-    const timer = setTimeout(done, 6000);
+    const timer = setTimeout(done, 12000);
     finishPlayback = done;
     player.onended = player.onerror = done;
     player.src = url;
@@ -108,7 +113,7 @@ export const micSupported = () => !!navigator.mediaDevices?.getUserMedia;
  * 마이크로 한 번 듣는다. 말이 끝나면(또는 maxMs) 종료한다.
  * @returns { frames, sampleRate, threshold, blob, spoke }
  */
-export async function listen({ maxMs = 4000, onLevel, signal } = {}) {
+export async function listen({ maxMs = 4000, silenceMs = 700, onLevel, signal } = {}) {
   session('play-and-record');
   let stream, source, recorder;
   try {
@@ -148,7 +153,7 @@ export async function listen({ maxMs = 4000, onLevel, signal } = {}) {
           spokeAt ||= now;
           lastVoice = now;
         }
-        const finished = spokeAt && voicedCount >= 4 && now - lastVoice > 700;
+        const finished = spokeAt && voicedCount >= 4 && now - lastVoice > silenceMs;
         if (finished || now > maxMs || signal?.aborted) { clearInterval(timer); resolve(); }
       }, 40);
     });
