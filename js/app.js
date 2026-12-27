@@ -51,10 +51,7 @@ function start() {
 const unlocked = (i) => state.unlockAll || i === 0 || !!state.done[LESSONS[i - 1].id];
 
 function home() {
-  let holdTimer;
-  const gear = h('button', { class: 'gear', 'aria-label': '부모 설정 (길게 누르기)' }, '⚙️');
-  gear.onpointerdown = () => { holdTimer = setTimeout(parents, 1500); };
-  gear.onpointerup = gear.onpointerleave = gear.onpointercancel = () => clearTimeout(holdTimer);
+  const gear = h('button', { class: 'gear', 'aria-label': '부모 설정', onclick: parentGate }, '⚙️');
 
   const next = LESSONS.findIndex((l, i) => unlocked(i) && !state.done[l.id]);
   screen(h('main', { class: 'home' },
@@ -73,6 +70,19 @@ function home() {
       h('span', { class: 'glyph' }, l.title),
       h('span', { class: 'badge' }, state.done[l.id] ? '⭐' : open ? '' : '🔒')));
     })),
+  ));
+}
+
+/** 아이가 설정에 들어가지 않도록 어른만 풀 수 있는 덧셈을 낸다. */
+function parentGate() {
+  const a = 5 + Math.floor(Math.random() * 5), b = 5 + Math.floor(Math.random() * 5);
+  const answers = [a + b - 2, a + b, a + b + 3].sort(() => Math.random() - 0.5);
+  screen(h('main', { class: 'start' },
+    h('h2', {}, '부모님 확인'),
+    h('p', { class: 'hint' }, `${a} + ${b} = ?`),
+    h('div', { class: 'row' }, answers.map((n) =>
+      h('button', { class: 'big primary', onclick: () => (n === a + b ? parents() : home()) }, String(n)))),
+    h('button', { class: 'big', onclick: home }, '🏠 돌아가기'),
   ));
 }
 

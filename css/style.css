@@ -39,7 +39,7 @@ h2 { font-size: clamp(24px, calc(var(--u) * 6), 56px); }
 }
 
 /* 지도 */
-.gear { font-size: 28px; width: 56px; height: 56px; opacity: .5; }
+.gear { font-size: 30px; width: 64px; height: 64px; flex: none; opacity: .7; }
 .map {
   flex: 1; min-height: 0; list-style: none; display: grid; gap: calc(var(--u) * 3);
   grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding-top: 12px;
