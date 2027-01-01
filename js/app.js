@@ -254,24 +254,34 @@ const ACTIVITIES = {
 
   speak(step, show, next) {
     const useMic = state.useMic && micSupported();
-    const status = h('p', { class: 'status', role: 'status' }, useMic ? '마이크를 누르고 따라 해요' : '크게 따라 해 보세요');
+    const status = h('p', { class: 'status', role: 'status' }, useMic ? '마이크를 꾹 누르고 따라 해요' : '크게 따라 해 보세요');
     const meter = h('div', { class: 'meter' }, h('i'));
     const actions = h('div', { class: 'row' });
     let tries = 0, busy = false, alive;
 
     const praise = () => celebrate(alive, next, PHRASES.great);
 
-    const hear = async () => {
-      if (busy) return;
+    // 마이크를 누르고 있는 동안 녹음하고, 손을 떼면 끝낸다.
+    const hear = async (e) => {
+      if (busy || e.button > 0) return;
       busy = true;
       stopAll();
       const abort = new AbortController();
+      let cancelled = false, started = false, tail;
       cleanup.push(() => abort.abort());
+      try { mic.setPointerCapture(e.pointerId); } catch { /* 이미 끝난 터치 */ }
+      // 말끝이 잘리지 않게 손을 뗀 뒤 조금 더 녹음한다.
+      mic.onpointerup = () => { tail = setTimeout(() => abort.abort(), started ? 250 : 0); };
+      mic.onpointercancel = () => { cancelled = true; abort.abort(); };
       mic.classList.add('on');
-      status.textContent = '듣고 있어요… 👂';
+      status.textContent = '준비 중…';
       let heard;
       try {
-        heard = await listen({ signal: abort.signal, onLevel: (v) => (meter.firstChild.style.width = `${v * 100}%`) });
+        heard = await listen({
+          hold: true, maxMs: 8000, signal: abort.signal,
+          onStart: () => { started = true; status.textContent = '듣고 있어요… 다 말하면 손을 떼요 👂'; },
+          onLevel: (v) => (meter.firstChild.style.width = `${v * 100}%`),
+        });
       } catch {
         if (!alive()) return;
         status.textContent = '마이크를 쓸 수 없어요. 따라 말한 뒤 ✓를 눌러요';
@@ -279,9 +289,16 @@ const ACTIVITIES = {
         actions.append(h('button', { class: 'big primary', onclick: praise }, icon('check'), '말했어요'));
         return;
       }
+      clearTimeout(tail);
       if (!alive()) return;
       mic.classList.remove('on');
       meter.firstChild.style.width = '0';
+      if (cancelled || !started) {
+        status.textContent = '마이크를 꾹 누른 채 말해요';
+        if (!cancelled) await say(PHRASES.hold);
+        busy = false;
+        return;
+      }
 
       const feature = heard.spoke && voiceFeature(heard.frames, heard.sampleRate, heard.threshold);
       if (!feature) {
@@ -315,7 +332,7 @@ const ACTIVITIES = {
       busy = false;
     };
 
-    const mic = h('button', { class: 'mic', 'aria-label': '말하기', onclick: hear }, icon('mic'));
+    const mic = h('button', { class: 'mic', 'aria-label': '누르고 말하기', onpointerdown: hear }, icon('mic'));
     if (useMic) actions.append(speaker(() => !busy && say(step.say)), mic);
     else actions.append(speaker(() => say(step.say)), h('button', { class: 'big primary', onclick: praise }, icon('check'), '말했어요'));
 

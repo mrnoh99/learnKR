@@ -201,6 +201,14 @@ export async function listen({ maxMs = 4000, silenceMs = 700, hold = false, onSt
       }, 40);
     });
 
+    // 누르고 녹음한 경우에는 가장 조용했던 구간을 주변 소음으로 보고 기준을 다시 정한다.
+    if (hold && frames.length) {
+      const levels = frames.map(rms);
+      const quiet = [...levels].sort((a, b) => a - b)[Math.floor(levels.length * 0.1)];
+      threshold = Math.max(0.012, Math.min(0.04, quiet * 2.5));
+      voicedCount = levels.filter((level) => level >= threshold).length;
+    }
+
     let blob = null;
     if (recorder) {
       await new Promise((resolve) => { recorder.onstop = resolve; recorder.stop(); });

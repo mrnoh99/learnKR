@@ -12,6 +12,7 @@ export const PHRASES = {
   written: '예쁘게 썼어!',
   finished: '참 잘했어요! 오늘도 최고야.',
   repeat: '따라 해 봐.',
+  hold: '마이크를 꾹 누르고 말해 볼까?',
   louder: '더 크게 말해 볼까?',
   listenAgain: '한 번 더 잘 들어 봐.',
   oneMore: '좋아, 한 번 더 해 볼까?',

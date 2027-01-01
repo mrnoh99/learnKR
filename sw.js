@@ -1,5 +1,5 @@
 // 오프라인에서도 열리게 한다. 온라인이면 새 파일을 받고, 끊기면 저장본을 쓴다.
-const CACHE = 'learnkr-v9';
+const CACHE = 'learnkr-v10';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/app.js', 'js/audio.js', 'js/hangul.js', 'js/icons.js', 'js/lessons.js', 'js/store.js', 'js/trace.js', 'js/vowel.js', 'js/version.js',
