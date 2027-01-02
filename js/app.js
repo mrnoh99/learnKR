@@ -124,30 +124,26 @@ function photoSettings(has) {
     input);
 }
 
-const unlocked = (i) => state.unlockAll || i === 0 || !!state.done[LESSONS[i - 1].id];
-
 function home() {
   const gear = h('button', { class: 'round gear', 'aria-label': '부모 설정', onclick: parentGate }, icon('settings'));
   const stars = LESSONS.filter((l) => state.done[l.id]).length;
 
-  const next = LESSONS.findIndex((l, i) => unlocked(i) && !state.done[l.id]);
+  const next = LESSONS.findIndex((l) => !state.done[l.id]);
   screen(h('main', { class: 'home' },
     h('header', {}, title(), h('div', { class: 'tools' },
       h('p', { class: 'score', 'aria-label': `별 ${stars}개` }, icon('star'), `${stars}/${LESSONS.length}`), gear)),
     h('ol', { class: 'map' }, LESSONS.map((l, i) => {
-      const open = unlocked(i);
       return h('li', {}, h('button', {
-        class: `node ${l.id[0] === 'v' ? 'vowel' : 'cons'}${i === next ? ' next' : ''}${open ? '' : ' locked'}`,
-        'aria-label': `${i + 1}단계 ${l.title}${open ? '' : ' 잠김'}`,
+        class: `node ${l.id[0] === 'v' ? 'vowel' : 'cons'}${i === next ? ' next' : ''}`,
+        'aria-label': `${i + 1}단계 ${l.title}`,
         onclick: () => {
-          if (!open) { const alive = current(); sfx.soft().then(() => alive() && say(PHRASES.locked)); return; }
           sfx.tap();
           play(l, 0);
         },
       },
       h('span', { class: 'glyph' }, l.title),
       h('span', { class: 'kind' }, l.id[0] === 'v' ? '모음' : '자음'),
-      state.done[l.id] ? h('span', { class: 'badge' }, icon('star')) : open ? null : h('span', { class: 'badge' }, icon('lock'))));
+      state.done[l.id] ? h('span', { class: 'badge' }, icon('star')) : null));
     })),
   ));
 }
@@ -567,7 +563,6 @@ async function parents() {
     h('header', {}, h('button', { class: 'round', 'aria-label': '처음으로', onclick: home }, icon('home')), h('h2', {}, '부모님 설정')),
     h('section', {},
       toggle('마이크로 따라 말하기', 'useMic'),
-      toggle('모든 단계 열기', 'unlockAll'),
       h('label', { class: 'setting' }, '말 빠르기', rate),
       h('button', { class: 'chip', onclick: () => { if (confirm('별(진도)을 모두 지울까요?')) { resetProgress(); home(); } } }, '진도 초기화')),
     photoSettings(recorded.has(PHOTO)),

@@ -20,7 +20,6 @@ export const PHRASES = {
   where: '어디 있을까?',
   write: '손가락으로 따라 써 봐.',
   read: '글자를 눌러서 읽어 봐.',
-  locked: '앞의 놀이를 먼저 해 볼까?',
 };
 
 /** 효과음. key는 녹음 저장소의 이름이다. */

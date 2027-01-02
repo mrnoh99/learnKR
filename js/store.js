@@ -1,6 +1,6 @@
 // 진도와 설정은 localStorage, 부모 녹음은 IndexedDB. 모두 기기 안에만 저장한다.
 const KEY = 'learnkr.v1';
-const fresh = () => ({ done: {}, unlockAll: false, useMic: true, rate: 0.8, calibration: {} });
+const fresh = () => ({ done: {}, useMic: true, rate: 0.8, calibration: {} });
 
 export const state = (() => {
   try { return { ...fresh(), ...JSON.parse(localStorage.getItem(KEY)) }; }
