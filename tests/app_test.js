@@ -2,6 +2,7 @@
 import { compose, decompose, strokesFor, VOWELS } from '../js/hangul.js';
 import { LESSONS, PHRASES, allSounds } from '../js/lessons.js';
 import { resample, advance } from '../js/trace.js';
+import { pack, unpack, merge } from '../js/backup.js';
 import { FORMANTS, synthVowel, voiceFeature, judge } from '../js/vowel.js';
 
 const assert = (cond, msg = '실패') => { if (!cond) throw new Error(msg); };
@@ -96,4 +97,18 @@ Deno.test('화면에서 들려주는 말은 모두 녹음할 수 있다', async 
   const sounds = new Set(allSounds());
   assert(sounds.has('이응'));
   for (const l of LESSONS) for (const s of l.steps) if (s.type === 'word') assert([...s.word].every((c) => sounds.has(c)), s.word);
+});
+
+Deno.test('백업 파일로 녹음과 진도를 그대로 되살린다', async () => {
+  const bytes = new Uint8Array(100000).map((_, i) => i % 256);
+  const text = await pack({ done: { a: true } }, [['아', new Blob([bytes], { type: 'audio/mp4' })]]);
+  const saved = unpack(text);
+  const [[key, blob]] = saved.recordings;
+  eq([key, blob.type], ['아', 'audio/mp4']);
+  eq(new Uint8Array(await blob.arrayBuffer()), bytes);
+  eq(merge({ done: { b: true }, calibration: {}, rate: 0.8 }, saved.state),
+    { done: { b: true, a: true }, calibration: {}, rate: 0.8 });
+  let rejected = false;
+  try { unpack('{"app":"other"}'); } catch { rejected = true; }
+  assert(rejected);
 });

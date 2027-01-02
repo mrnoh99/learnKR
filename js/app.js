@@ -6,6 +6,7 @@ import { createTracer } from './trace.js';
 import { voiceFeature, judge } from './vowel.js';
 import { APP_TITLE, CREDIT } from './version.js';
 import { icon } from './icons.js';
+import { pack, unpack, merge } from './backup.js';
 
 const root = document.getElementById('app');
 let cleanup = [];
@@ -513,6 +514,68 @@ async function capture(button, onResult) {
   button.disabled = false;
 }
 
+/** 녹음과 진도를 파일로 내보내고 불러온다. */
+function backupSettings() {
+  const status = h('p', { role: 'status' });
+
+  // iOS는 누른 직후에만 공유 창을 열 수 있어서, 파일을 만드는 것과 저장하는 것을 두 번에 나눈다.
+  const make = h('button', { class: 'chip', onclick: async () => {
+    make.disabled = true;
+    try {
+      const recordings = [];
+      for (const key of await voices.keys()) {
+        if (key === PHOTO) continue;
+        const blob = await voices.get(key);
+        if (!blob) throw new Error(`녹음을 읽지 못했습니다: ${key}`);
+        recordings.push([key, blob]);
+      }
+      const name = `한글공부-백업-${new Date().toLocaleDateString('sv')}.json`;
+      const file = new File([await pack(state, recordings)], name, { type: 'application/json' });
+      const send = h('button', { class: 'chip set', onclick: async () => {
+        try {
+          if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
+          else {
+            const url = URL.createObjectURL(file);
+            h('a', { href: url, download: name }).click();
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+          }
+        } catch (e) {
+          if (e.name !== 'AbortError') alert(`파일을 저장하지 못했습니다. (${e.name})`);
+        }
+      } }, '📤 파일 저장하기');
+      status.textContent = `녹음 ${recordings.length}개와 진도를 담았습니다. "파일 저장하기"를 눌러 "파일에 저장"을 고르세요.`;
+      make.replaceWith(send);
+    } catch (e) {
+      make.disabled = false;
+      alert(`백업을 만들지 못했습니다. ${e.message}`);
+    }
+  } }, '💾 백업 만들기');
+
+  const input = h('input', { type: 'file', accept: '.json,application/json', hidden: '', onchange: async () => {
+    const [file] = input.files;
+    input.value = '';
+    if (!file) return;
+    try {
+      const saved = unpack(await file.text());
+      for (const [key, blob] of saved.recordings) await voices.put(key, blob);
+      Object.assign(state, merge(state, saved.state));
+      save();
+      await Promise.all(EFFECTS.map(({ name }) => loadEffect(name)));
+      alert(`녹음 ${saved.recordings.length}개와 진도를 불러왔습니다.`);
+      parents();
+    } catch (e) {
+      alert(`불러오지 못했습니다. ${e.message}`);
+    }
+  } });
+
+  return h('section', {},
+    h('h3', {}, '백업 (다시 설치하기 전에)'),
+    h('p', {}, '홈 화면에서 앱을 지우면 녹음과 진도도 지워집니다. 지우기 전에 백업 파일을 저장하고, 다시 설치한 뒤 불러오세요. 파일에는 녹음한 목소리가 들어 있고 사진은 들어 있지 않습니다.'),
+    status,
+    h('div', { class: 'chips' }, make, h('button', { class: 'chip', onclick: () => input.click() }, '📂 백업 불러오기')),
+    input);
+}
+
 async function parents() {
   const recorded = new Set(await voices.keys());
   const rate = h('input', { type: 'range', min: '0.5', max: '1.1', step: '0.1', value: state.rate,
@@ -565,6 +628,7 @@ async function parents() {
       toggle('마이크로 따라 말하기', 'useMic'),
       h('label', { class: 'setting' }, '말 빠르기', rate),
       h('button', { class: 'chip', onclick: () => { if (confirm('별(진도)을 모두 지울까요?')) { resetProgress(); home(); } } }, '진도 초기화')),
+    backupSettings(),
     photoSettings(recorded.has(PHOTO)),
     h('section', {},
       h('h3', {}, '아이 목소리 등록 (선택)'),
@@ -591,5 +655,6 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('visibilitychange', () => document.hidden && stopAll());
 
+navigator.storage?.persist?.().catch(() => {}); // 저장 공간이 부족할 때 자동으로 지워지지 않게 요청한다.
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 start();
